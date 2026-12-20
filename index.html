@@ -329,7 +329,7 @@
 
   <main>
     <p>
-      This page will take you to the new dynamic portfolio website: 
+      This page will take you to the new website: 
       <a href="https://murtazakanorwala.vercel.app/">murtazakanorwala.vercel.app</a>.
     </p>
   </main>
@@ -481,10 +481,20 @@
       thumbnail.width = 140;
       thumbnail.height = 88;
       thumbnail.hidden = true;
-      thumbnail.onload = () => {
+      let loaded = false;
+      function revealThumbnail() {
+        if (loaded) return;
+        loaded = true;
         thumbnailProgress.textContent = "100%";
         thumbnail.hidden = false;
         thumbnailLoader.hidden = true;
+      }
+      thumbnail.onload = revealThumbnail;
+      thumbnail.onerror = () => {
+        if (!loaded) {
+          thumbnailProgress.textContent = "0%";
+          thumbnailError.textContent = "Retrying screenshot";
+        }
       };
 
       let previewUrl = screenshotUrl;
@@ -519,7 +529,9 @@
           const blob = new Blob(chunks, { type: "image/png" });
           previewUrl = URL.createObjectURL(blob);
           thumbnail.src = previewUrl;
-          thumbnailProgress.textContent = "100%";
+          thumbnail.decode()
+            .then(revealThumbnail)
+            .catch(revealThumbnail);
         } catch (error) {
           thumbnailProgress.textContent = "0%";
           thumbnailError.textContent =
