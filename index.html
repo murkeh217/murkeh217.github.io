@@ -115,6 +115,21 @@
       text-shadow: 0 0 14px rgba(57, 255, 20, 0.42);
     }
 
+    .commit-archive .archive-summary {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 10px 24px;
+      margin: -16px 0 24px;
+      color: #a7ff8a;
+      font-size: 14px;
+      text-align: center;
+    }
+
+    .commit-archive .archive-summary strong {
+      color: #d8ffe5;
+    }
+
     .commit-archive .archive-status,
     .commit-archive .archive-load-more {
       text-align: center;
@@ -224,6 +239,10 @@
 
   <section class="commit-archive" aria-labelledby="commit-archive-title">
     <h2 id="commit-archive-title">Visual Commit Archive</h2>
+    <div class="archive-summary" role="status" aria-live="polite">
+      <span class="total-commits">Loading total commits...</span>
+      <span class="first-commit-date"></span>
+    </div>
     <div class="archive-status" role="status"></div>
     <div class="archive-timeline"></div>
     <div class="archive-load-more">
@@ -266,6 +285,8 @@
     const archive = document.querySelector(".commit-archive");
     const timelineContainer = archive.querySelector(".archive-timeline");
     const archiveStatus = archive.querySelector(".archive-status");
+    const totalCommitsElement = archive.querySelector(".total-commits");
+    const firstCommitDateElement = archive.querySelector(".first-commit-date");
     const loadMoreButton = archive.querySelector(".load-more");
     let archivePage = 1;
 
@@ -307,6 +328,55 @@
       }
 
       return group.querySelector(".timeline");
+    }
+
+    async function loadArchiveSummary() {
+      try {
+        const response = await fetch(
+          `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/commits?per_page=1`,
+          { headers: { "Accept": "application/vnd.github+json" } }
+        );
+
+        if (!response.ok) {
+          throw new Error(`GitHub API returned ${response.status}`);
+        }
+
+        const latestCommit = await response.json();
+        const linkHeader = response.headers.get("Link") || "";
+        const lastPageMatch = linkHeader.match(/page=(\d+)>;\s*rel="last"/);
+        const totalCommits = lastPageMatch ? Number(lastPageMatch[1]) : latestCommit.length;
+
+        totalCommitsElement.innerHTML =
+          `<strong>${totalCommits.toLocaleString("en")}</strong> total commits`;
+
+        if (lastPageMatch) {
+          const oldestResponse = await fetch(
+            `https://api.github.com/repos/${CONFIG.owner}/${CONFIG.repo}/commits` +
+            `?per_page=1&page=${lastPageMatch[1]}`,
+            { headers: { "Accept": "application/vnd.github+json" } }
+          );
+
+          if (oldestResponse.ok) {
+            const oldestCommits = await oldestResponse.json();
+            if (oldestCommits.length) {
+              const oldestCommit = oldestCommits[0];
+              const firstDate = new Date(
+                oldestCommit.commit.author?.date || oldestCommit.commit.committer?.date
+              );
+              const formattedDate = new Intl.DateTimeFormat("en", {
+                day: "numeric",
+                month: "long",
+                year: "numeric"
+              }).format(firstDate);
+              firstCommitDateElement.innerHTML =
+                `First commit: <strong>${formattedDate}</strong>`;
+            }
+          }
+        }
+      } catch (error) {
+        totalCommitsElement.textContent = "Commit total unavailable";
+        console.error(error);
+      }
     }
 
     function addCommit(commit) {
@@ -389,6 +459,7 @@
       loadCommits();
     });
 
+    loadArchiveSummary();
     loadCommits();
   </script>
 </body>
