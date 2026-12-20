@@ -7,10 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       backfill:
-        description: "Capture screenshots for the latest 30 commits"
+        description: "Capture screenshots for existing commit history"
         required: true
         type: boolean
         default: true
+      commit_limit:
+        description: "Maximum number of commits to backfill"
+        required: true
+        type: number
+        default: 500
 
 permissions:
   contents: write
@@ -59,7 +64,7 @@ jobs:
           if test -f /tmp/site-server.pid; then
             kill "$(cat /tmp/site-server.pid)" 2>/dev/null || true
           fi
-          git rev-list --max-count=30 main >/tmp/commit-shas.txt
+          git rev-list --max-count="${{ inputs.commit_limit }}" main >/tmp/commit-shas.txt
           while read -r sha; do
             git switch --detach "$sha"
             python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/http-$sha.log 2>&1 &
