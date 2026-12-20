@@ -481,6 +481,11 @@
       thumbnail.width = 140;
       thumbnail.height = 88;
       thumbnail.hidden = true;
+      thumbnail.onload = () => {
+        thumbnailProgress.textContent = "100%";
+        thumbnail.hidden = false;
+        thumbnailLoader.hidden = true;
+      };
 
       let previewUrl = screenshotUrl;
       async function loadThumbnail(retryUrl = screenshotUrl) {
@@ -515,8 +520,6 @@
           previewUrl = URL.createObjectURL(blob);
           thumbnail.src = previewUrl;
           thumbnailProgress.textContent = "100%";
-          thumbnail.hidden = false;
-          thumbnailLoader.hidden = true;
         } catch (error) {
           thumbnailProgress.textContent = "0%";
           thumbnailError.textContent =
