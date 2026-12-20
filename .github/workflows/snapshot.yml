@@ -1,0 +1,111 @@
+name: Visual Commit Archive
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: "Capture screenshots for the latest 30 commits"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  capture-screenshot:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Start local site
+        run: |
+          python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/http.log 2>&1 &
+          echo $! >/tmp/site-server.pid
+
+      - name: Install Playwright Chromium
+        run: npx -y playwright@latest install --with-deps chromium
+
+      - name: Capture screenshot
+        run: |
+          npx -y playwright@latest screenshot \
+            --browser chromium \
+            --viewport-size "1280,800" \
+            --wait-for-timeout 3000 \
+            http://127.0.0.1:8080 \
+            "/tmp/${GITHUB_SHA}.png"
+
+      - name: Backfill commit screenshots
+        if: github.event_name == 'workflow_dispatch' && inputs.backfill
+        run: |
+          set -e
+          if test -f /tmp/site-server.pid; then
+            kill "$(cat /tmp/site-server.pid)" 2>/dev/null || true
+          fi
+          git rev-list --max-count=30 main >/tmp/commit-shas.txt
+          while read -r sha; do
+            git switch --detach "$sha"
+            python3 -m http.server 8080 --bind 127.0.0.1 >/tmp/http-$sha.log 2>&1 &
+            server_pid=$!
+            for attempt in $(seq 1 20); do
+              if curl --fail --silent http://127.0.0.1:8080 >/dev/null; then
+                break
+              fi
+              sleep 1
+            done
+            npx -y playwright@latest screenshot \
+              --browser chromium \
+              --viewport-size "1280,800" \
+              --wait-for-timeout 3000 \
+              http://127.0.0.1:8080 \
+              "/tmp/$sha.png"
+            kill "$server_pid"
+            wait "$server_pid" 2>/dev/null || true
+          done </tmp/commit-shas.txt
+          git switch main
+
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Check out or create screenshots branch
+        run: |
+          git fetch origin screenshots:screenshots 2>/dev/null || true
+          if git show-ref --verify --quiet refs/heads/screenshots; then
+            git switch screenshots
+          else
+            git switch --orphan screenshots
+            git rm -rf . 2>/dev/null || true
+          fi
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.backfill }}" == "true" ]]; then
+            while read -r sha; do
+              test -f "/tmp/$sha.png" && cp "/tmp/$sha.png" "./$sha.png"
+            done </tmp/commit-shas.txt
+          else
+            cp "/tmp/${GITHUB_SHA}.png" "./${GITHUB_SHA}.png"
+          fi
+
+      - name: Commit screenshot
+        run: |
+          git add "*.png"
+          git diff --cached --quiet && exit 0
+          git commit -m "Add visual commit screenshots"
+          git push origin screenshots
