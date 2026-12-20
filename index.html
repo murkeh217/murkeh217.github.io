@@ -160,6 +160,10 @@
     .commit-archive .timeline-item {
       position: relative;
       margin: 0 0 8px;
+      display: grid;
+      grid-template-columns: 140px minmax(0, 1fr);
+      gap: 12px;
+      align-items: center;
       padding: 8px 10px;
       border: 1px solid rgba(57, 255, 20, 0.42);
       border-radius: 7px;
@@ -199,6 +203,52 @@
       color: #d8ffe5;
     }
 
+    .commit-archive .commit-thumbnail {
+      width: 140px;
+      height: 88px;
+      display: block;
+      object-fit: cover;
+      border: 1px solid rgba(57, 255, 20, 0.5);
+      border-radius: 6px;
+      background: #101812;
+      cursor: zoom-in;
+    }
+
+    .commit-archive .thumbnail-loader {
+      width: 140px;
+      height: 88px;
+      display: grid;
+      position: relative;
+      place-items: center;
+      border: 1px solid rgba(57, 255, 20, 0.5);
+      border-radius: 6px;
+      background: #09110c;
+    }
+
+    .commit-archive .thumbnail-loader::before {
+      content: "";
+      width: 28px;
+      height: 28px;
+      border: 3px solid rgba(57, 255, 20, 0.2);
+      border-top-color: #39ff14;
+      border-radius: 50%;
+      animation: commit-thumbnail-spin 0.8s linear infinite;
+    }
+
+    .commit-archive .thumbnail-loader::after {
+      content: "Loading";
+      position: absolute;
+      bottom: 8px;
+      color: #9abda3;
+      font-size: 10px;
+    }
+
+    @keyframes commit-thumbnail-spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
     .commit-archive a {
       color: #39ff14;
     }
@@ -218,6 +268,82 @@
     .commit-archive .load-more:disabled {
       opacity: 0.6;
       cursor: default;
+    }
+
+    .hover-preview,
+    .lightbox {
+      position: fixed;
+      z-index: 2100;
+    }
+
+    .hover-preview {
+      display: none;
+      width: 640px;
+      max-width: calc(100vw - 32px);
+      max-height: 400px;
+      overflow: hidden;
+      border: 2px solid #39ff14;
+      border-radius: 8px;
+      background: #050806;
+      box-shadow: 0 16px 48px rgba(57, 255, 20, 0.28);
+      pointer-events: none;
+    }
+
+    .hover-preview.is-open {
+      display: block;
+    }
+
+    .hover-preview img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .lightbox {
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(2, 8, 4, 0.92);
+    }
+
+    .lightbox.is-open {
+      display: flex;
+    }
+
+    .lightbox-image {
+      max-width: 96vw;
+      max-height: 88vh;
+      border: 2px solid #39ff14;
+      border-radius: 8px;
+      background: #050806;
+      box-shadow: 0 16px 48px rgba(57, 255, 20, 0.28);
+    }
+
+    .lightbox-close {
+      position: absolute;
+      top: 18px;
+      right: 18px;
+      width: 42px;
+      height: 42px;
+      border: 1px solid #39ff14;
+      border-radius: 50%;
+      background: #07110b;
+      color: #39ff14;
+      font-size: 28px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    @media (max-width: 600px) {
+      .commit-archive .timeline-item {
+        grid-template-columns: 1fr;
+      }
+
+      .hover-preview {
+        display: none !important;
+      }
     }
 
   </style>
@@ -249,6 +375,15 @@
       <button class="load-more" type="button">Load Older Commits</button>
     </div>
   </section>
+
+  <div class="hover-preview" aria-hidden="true">
+    <img alt="Full-size commit screenshot preview" />
+  </div>
+
+  <div class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot preview" hidden>
+    <button class="lightbox-close" type="button" aria-label="Close screenshot preview">&times;</button>
+    <img class="lightbox-image" alt="Commit page screenshot" />
+  </div>
 
   <script>
     const destination = "https://murtazakanorwala.vercel.app/";
@@ -288,6 +423,11 @@
     const totalCommitsElement = archive.querySelector(".total-commits");
     const firstCommitDateElement = archive.querySelector(".first-commit-date");
     const loadMoreButton = archive.querySelector(".load-more");
+    const hoverPreview = document.querySelector(".hover-preview");
+    const hoverPreviewImage = hoverPreview.querySelector("img");
+    const lightbox = document.querySelector(".lightbox");
+    const lightboxImage = lightbox.querySelector(".lightbox-image");
+    const lightboxClose = lightbox.querySelector(".lightbox-close");
     let archivePage = 1;
 
     function escapeHTML(value) {
@@ -379,6 +519,38 @@
       }
     }
 
+    function openLightbox(imageUrl) {
+      lightboxImage.src = imageUrl;
+      lightbox.hidden = false;
+      lightbox.classList.add("is-open");
+      lightboxClose.focus();
+    }
+
+    function closeLightbox() {
+      lightbox.classList.remove("is-open");
+      lightbox.hidden = true;
+      lightboxImage.removeAttribute("src");
+    }
+
+    function positionHoverPreview(event) {
+      const margin = 16;
+      const previewWidth = Math.min(640, window.innerWidth - margin * 2);
+      const previewHeight = Math.min(400, window.innerHeight - margin * 2);
+      let left = event.clientX + 18;
+      let top = event.clientY + 18;
+
+      if (left + previewWidth > window.innerWidth - margin) {
+        left = event.clientX - previewWidth - 18;
+      }
+      if (top + previewHeight > window.innerHeight - margin) {
+        top = window.innerHeight - previewHeight - margin;
+      }
+
+      hoverPreview.style.width = `${previewWidth}px`;
+      hoverPreview.style.left = `${Math.max(margin, left)}px`;
+      hoverPreview.style.top = `${Math.max(margin, top)}px`;
+    }
+
     function addCommit(commit) {
       const fullSha = commit.sha;
       const shortSha = fullSha.slice(0, 7);
@@ -391,9 +563,44 @@
       }).format(date);
       const monthName = getMonthKey(commit);
       const timeline = getOrCreateMonth(monthName);
+      const screenshotUrl =
+        `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/screenshots/${fullSha}.png`;
 
       const item = document.createElement("li");
       item.className = "timeline-item";
+
+      const loader = document.createElement("span");
+      loader.className = "thumbnail-loader";
+      loader.setAttribute("aria-label", `Loading screenshot for commit ${shortSha}`);
+
+      const thumbnail = document.createElement("img");
+      thumbnail.className = "commit-thumbnail";
+      thumbnail.alt = `Screenshot for commit ${shortSha}`;
+      thumbnail.loading = "lazy";
+      thumbnail.width = 140;
+      thumbnail.height = 88;
+      thumbnail.hidden = true;
+      thumbnail.src = screenshotUrl;
+
+      thumbnail.onload = () => {
+        loader.remove();
+        thumbnail.hidden = false;
+      };
+      thumbnail.onerror = () => {
+        loader.remove();
+        thumbnail.remove();
+      };
+      thumbnail.addEventListener("click", () => openLightbox(screenshotUrl));
+      thumbnail.addEventListener("mouseenter", (event) => {
+        hoverPreviewImage.src = screenshotUrl;
+        hoverPreview.classList.add("is-open");
+        positionHoverPreview(event);
+      });
+      thumbnail.addEventListener("mousemove", positionHoverPreview);
+      thumbnail.addEventListener("mouseleave", () => {
+        hoverPreview.classList.remove("is-open");
+        hoverPreviewImage.removeAttribute("src");
+      });
 
       const details = document.createElement("div");
       details.className = "commit-details";
@@ -417,7 +624,7 @@
 
       meta.append(hashLink, dateElement);
       details.append(meta, commitMessage);
-      item.append(details);
+      item.append(loader, thumbnail, details);
       timeline.append(item);
     }
 
@@ -457,6 +664,16 @@
     loadMoreButton.addEventListener("click", () => {
       archivePage += 1;
       loadCommits();
+    });
+
+    lightboxClose.addEventListener("click", closeLightbox);
+    lightbox.addEventListener("click", (event) => {
+      if (event.target === lightbox) closeLightbox();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && lightbox.classList.contains("is-open")) {
+        closeLightbox();
+      }
     });
 
     loadArchiveSummary();
